@@ -1,0 +1,59 @@
+name: PR Housekeeping
+
+# One small job instead of several: every job is billed as at least one full
+# minute, so the source-branch guard and PR-title check share a single job, and
+# it runs only on PR lifecycle events (not on every push/edit). Asana moves are
+# in asana-sync.yml.
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-housekeeping-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  housekeeping:
+    name: PR Housekeeping
+    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    timeout-minutes: 5
+    # Drafts are skipped until they become ready.
+    if: github.event.pull_request.draft == false
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      HEAD_REF: ${{ github.head_ref }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - name: Source branch guard
+        id: guard
+        continue-on-error: true
+        run: |
+          # main is production: only release PRs (from staging) and hotfixes.
+          if [ "$BASE_REF" = "main" ] && [ "$HEAD_REF" != "staging" ] && [[ "$HEAD_REF" != hotfix/* ]]; then
+            echo "::error::main only accepts PRs from 'staging' (release) or 'hotfix/*'. Got '$HEAD_REF'. Open your PR against staging."
+            exit 1
+          fi
+          echo "OK: $HEAD_REF -> $BASE_REF"
+
+      - name: PR title check
+        id: title
+        continue-on-error: true
+        run: |
+          # Squash merges use the PR title as the commit message.
+          RE='^(feat|fix|chore|ci|docs|refactor|test|perf|build|style|revert|release)(\([^)]+\))?!?: .+'
+          if [[ ! "$PR_TITLE" =~ $RE ]]; then
+            echo "::error::PR title must be conventional, e.g. 'feat(STAI-12): add X' or 'fix: Y'. Got: '$PR_TITLE'"
+            exit 1
+          fi
+          echo "OK: $PR_TITLE"
+
+      - name: Fail if a check failed
+        if: steps.guard.outcome == 'failure' || steps.title.outcome == 'failure'
+        run: |
+          echo "::error::Source-branch guard: ${{ steps.guard.outcome }} | PR title check: ${{ steps.title.outcome }}"
+          exit 1

@@ -1,0 +1,47 @@
+name: AI Code Review
+# The PR number and base tie each run to its PR for the reviewer's earlier_result(); keep it as is.
+run-name: "AI Code Review: PR #${{ github.event.pull_request.number }} into ${{ github.event.pull_request.base.ref }}"
+
+# Caller of the shared reviewer in inoesis/ci-workflows (QUIC-193 / STAI-78 / GAMI-82). The
+# reviewer, its model (org variable REVIEW_MODEL) and its rules live there; only review-context
+# (and release-from where the integration branch isn't staging) differ per repo.
+#
+# Trigger: pull_request_target where PRs land on the default branch (the workflow file and the
+# pinned reviewer then always come from the default branch, so a PR can't change its own
+# reviewer); pull_request where PRs land on another branch, since pull_request_target only ever
+# runs the default branch's copy of this file.
+
+on:
+  pull_request_target:
+    # No `edited`: a skipped run counts as passing a required check, so a title edit must never
+    # start one. After changing a PR's base, push a commit to review it against the new base.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  actions: read  # the reviewer reads this workflow's earlier runs for the commit
+  contents: read
+  pull-requests: write
+
+# A newer push cancels the review still running for the older one.
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review:
+    name: AI Code Review
+    uses: inoesis/ci-workflows/.github/workflows/ai-review.yml@86551303242edecf304907325432b3449dc3c2be # ci-workflows main 2026-11-19 (#8, follows RUNS_ON)
+    with:
+      review-model: ${{ vars.REVIEW_MODEL }}
+      review-max-tokens: ${{ vars.REVIEW_MAX_TOKENS }}
+      review-effort: ${{ vars.REVIEW_EFFORT }}
+      review-fallbacks: ${{ vars.REVIEW_FALLBACKS }}
+      release-from: "staging"
+      review-context: >-
+        The repository is studywithai-web, the public marketing site: Next.js 16 + TypeScript + Tailwind. Blocking
+        findings are only certain crashes on load or security holes in production code; performance,
+        accessibility, hydration flicker, error-handling and storage-timing suggestions are
+        non-blocking. Look for XSS, tokens in storage or logs, missing auth checks and secrets in
+        the client bundle.
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY || secrets.ANTHROPIC_API_KEY }}

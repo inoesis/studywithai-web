@@ -1,0 +1,23 @@
+name: AI Security Review
+run-name: "AI Security Review: PR #${{ github.event.pull_request.number }} into ${{ github.event.pull_request.base.ref }}"
+
+# Caller of the shared security review in inoesis/ci-workflows (QUIC-216). PRs into the staging
+# branch only: it reviews only the PR's changes and writes findings into the PR description and
+# fails the check on any finding. Key: org secret ANTHROPIC_API_KEY_FOR_SECURITY; model: claude-fable-5-2.
+# The trigger must stay `pull_request`: the action reviews nothing on pull_request_target.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [staging]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  security-review:
+    name: AI Security Review
+    uses: inoesis/ci-workflows/.github/workflows/ai-security-review.yml@75cb9ef64b5617388c77c1b7821b79d5b8049c0f # ci-workflows #12 2026-11-26
+    secrets:
+      ANTHROPIC_API_KEY_FOR_SECURITY: ${{ secrets.ANTHROPIC_API_KEY_FOR_SECURITY }}

@@ -1,0 +1,110 @@
+name: Web CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main, staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+# The build fails without these (lib/site.ts); CI uses the local defaults from .env.example.
+env:
+  NEXT_PUBLIC_SITE_URL: http://localhost:3001
+  NEXT_PUBLIC_APP_URL: http://localhost:3000
+  NEXT_PUBLIC_API_URL: http://localhost:8020
+jobs:
+  lint:
+    # Lint, type-check and unit tests share one job: each job bills >= 1 min and
+    # pays its own checkout + npm ci.
+    name: Lint, Type Check & Test
+    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    timeout-minutes: 20
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Detect code changes
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Docs-only PRs skip CI. Detected here (not via paths-ignore) so the
+          # required checks still report: skipped jobs count as passed, a skipped
+          # workflow leaves them pending forever.
+          if [ -z "$PR" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          FILES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          if echo "$FILES" | grep -qvE '\.md$|^docs/|^\.github/ai-review/|\.(png|jpe?g|svg|gif)$'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only change: skipping CI."; echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          # The office runner keeps ~/.npm between jobs; restoring GitHub's cache
+          # there downloads at ~1 MB/s and can hang setup for 10+ minutes.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - if: steps.changes.outputs.code == 'true'
+        run: npm ci
+      - if: steps.changes.outputs.code == 'true'
+        run: npm run lint
+      - if: steps.changes.outputs.code == 'true'
+        run: npx tsc --noEmit
+      - if: steps.changes.outputs.code == 'true'
+        run: npm test -- --coverage
+
+  e2e:
+    # Build and E2E share one job: a separate build job only re-ran npm ci and uploaded
+    # .next for this job to download, billing an extra minute per PR.
+    name: Build & E2E Tests
+    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    needs: lint
+    if: needs.lint.outputs.code == 'true'
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          # The office runner keeps ~/.npm between jobs; restoring GitHub's cache
+          # there downloads at ~1 MB/s and can hang setup for 10+ minutes.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - run: npm ci
+      - run: npm run build
+        env:
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      # The Chromium download (~150 MB) was repeated on every run
+      - name: Cache Playwright browsers
+        id: pw_cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright browser
+        if: runner.environment != 'github-hosted' || steps.pw_cache.outputs.cache-hit != 'true'
+        run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
+      - name: Install Playwright system deps (browser restored from cache)
+        if: steps.pw_cache.outputs.cache-hit == 'true' && runner.environment == 'github-hosted'
+        run: npx playwright install-deps chromium
+      - run: npx playwright test
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
