@@ -1,0 +1,24 @@
+name: Asana Sync
+
+# Caller of the shared Asana sync in inoesis/ci-workflows (QUIC-186 / STAI-75 / GAMI-80).
+# Moves only the tickets the PR description closes ("Closes <Asana task link>"):
+# PR ready for review -> In Review, PR merged -> Deployed. Releases and mentions move nothing.
+# How to link a PR: CONTRIBUTING.md.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, edited, closed]
+    # Only PRs into the integration and production branches move tickets.
+    branches: [staging, main]
+
+# No concurrency group: a queued run must never be cancelled, or its ticket would not move.
+permissions: {}
+
+jobs:
+  asana:
+    name: Asana Sync
+    uses: inoesis/ci-workflows/.github/workflows/asana-sync.yml@86551303242edecf304907325432b3449dc3c2be # ci-workflows main 2026-11-19 (#8, follows RUNS_ON)
+    with:
+      release-from: staging
+    secrets:
+      ASANA_PAT: ${{ secrets.ASANA_PAT }}
