@@ -20,7 +20,7 @@ concurrency:
 jobs:
   housekeeping:
     name: PR Housekeeping
-    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     # Drafts are skipped until they become ready.
     if: github.event.pull_request.draft == false

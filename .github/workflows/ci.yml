@@ -16,11 +16,13 @@ env:
   NEXT_PUBLIC_APP_URL: http://localhost:3000
   NEXT_PUBLIC_API_URL: http://localhost:8020
 jobs:
+  # runs-on: the org's RUNS_ON variable, or the GitHub-hosted runner it points at today
+  # when the variable is not shared with this repo (same fallback as secret-scan.yml).
   lint:
     # Lint, type-check and unit tests share one job: each job bills >= 1 min and
     # pays its own checkout + npm ci.
     name: Lint, Type Check & Test
-    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     timeout-minutes: 20
     outputs:
@@ -63,7 +65,7 @@ jobs:
     # Build and E2E share one job: a separate build job only re-ran npm ci and uploaded
     # .next for this job to download, billing an extra minute per PR.
     name: Build & E2E Tests
-    runs-on: ${{ fromJSON(vars.RUNS_ON) }}
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-24.04"') }}
     needs: lint
     if: needs.lint.outputs.code == 'true'
     timeout-minutes: 20
