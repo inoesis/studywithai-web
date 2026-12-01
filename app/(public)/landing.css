@@ -1,0 +1,69 @@
+/* Landing page only. Everything is scoped under .landing so the app is untouched. */
+
+html:has(.landing) {
+  scroll-behavior: smooth;
+}
+
+.landing ::selection {
+  background: #ffe96b;
+  color: #0e0f0c;
+}
+
+/* Yellow highlighter behind a few words of a heading */
+.landing .marker {
+  background: #ffe96b;
+  color: #0a0e2e;
+  padding: 0.02em 0.14em;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Scroll reveal: RevealObserver sets data-reveal="in" when the element enters the viewport */
+.landing [data-reveal] {
+  transition:
+    opacity 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.landing [data-reveal]:not([data-reveal="in"]) {
+  opacity: 0;
+  transform: translateY(22px);
+}
+
+/* Mastery bars grow, calendar chips pop in, once their card is revealed */
+.landing .bar {
+  width: var(--w);
+  transition: width 1s ease-out;
+}
+.landing [data-reveal]:not([data-reveal="in"]) .bar {
+  width: 0;
+}
+.landing .chip {
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease;
+}
+.landing [data-reveal]:not([data-reveal="in"]) .chip {
+  opacity: 0;
+  transform: translateY(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing) {
+    scroll-behavior: auto;
+  }
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .landing [data-reveal]:not([data-reveal="in"]),
+  .landing [data-reveal]:not([data-reveal="in"]) .chip {
+    opacity: 1;
+    transform: none;
+  }
+  .landing [data-reveal]:not([data-reveal="in"]) .bar {
+    width: var(--w);
+  }
+}

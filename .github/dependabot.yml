@@ -1,0 +1,39 @@
+# Controlled upgrades: Dependabot proposes versions as reviewable PRs (into staging, the
+# default branch) instead of CI silently picking up new releases. Monthly + grouped to keep
+# Actions minutes down; majors always arrive as their own PR.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    # Coupled packages: their majors only work as a set, so Dependabot must not bump
+    # one of them alone (it did: react 19 without react-dom, eslint-config-next 16 on
+    # Next 14, jsdom env 30 on Jest 29). Upgrade each set in its Asana task, then delete
+    # the matching entries here.
+    groups:
+      dev-tooling:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      runtime-minor-patch:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Base image (pinned by digest in the Dockerfile): updates arrive as reviewable PRs
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    ignore:
+      # Node majors: stay on the LTS line production runs (odd majors like 25 are never LTS)
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
